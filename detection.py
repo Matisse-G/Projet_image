@@ -5,15 +5,17 @@ Created on Fri Nov 13 08:43:34 2026
 
 @author: aminfray
 """
-
+import matplotlib.patches as mpatches
 import numpy as np
 import matplotlib.pyplot as plt
 from scipy.ndimage import convolve
 from skimage import io, color, measure
 import math
 import scipy
+from scipy.ndimage import convolve1d
 from skimage.morphology import binary_dilation, disk
 from skimage.transform import resize
+from skimage import measure
 
 def canny(sigma):
     ray = 3 * sigma
@@ -35,8 +37,8 @@ def gauss(sigma):
     G = G / G.sum()
     return G
 
-def flitrageCanny(img, sigma_G):
-  g, dg = noyaux_canny_1d(sigma_G)
+def flitrageCanny(img, sigma_G=1):
+  g, dg = canny(sigma_G)
 
   Ix = convolve1d(img, dg, axis=1)
   Ix = convolve1d(Ix, g, axis=0)
@@ -70,10 +72,45 @@ def masque(
   return nouveau_masque
     
 def detection(img_flitrer):
-    
+    return 1 
 
 def decimation(img):
     return img[::2, ::2]
+
+def extraire_zones_codebarres(Ix, Iy, sigma_T, seuil_D=0.75):
+  eps = 1e-8
+  
+  aire_lenth = 95
+  norme = np.sqrt(Ix**2 + Iy**2) + eps
+  Inx = Ix / norme
+  Iny = Iy / norme
+  
+  Ixx = Inx * Inx
+  Iyy = Iny * Iny
+  Ixy = Inx * Iny
+  
+  g , dg = canny(3)
+  
+  Ixx = convolve1d(Ixx, dg, axis=1)
+  Ixx = convolve1d(Ixx, g, axis=0)
+  
+  Ixy = convolve1d(Ixy, dg, axis=1)
+  Ixy = convolve1d(Ixy, g, axis=0)
+  
+  Ixxy = convolve1d(Iyy, dg, axis=1)
+  Iyy = convolve1d(Ixxy, g, axis=0)
+  
+  D = np.sqrt((Ixx - Iyy)^2 + 4*(Ixy)^2)/(Ixx + Iyy)
+  seuil_D = 0.75
+
+  image_binaire = D > seuil_D
+  
+  img_etude = measure.label(image_binaire)
+        
+  
+
+
+  return regions_trouvees, D
 
     
 
@@ -99,3 +136,7 @@ plt.figure()
 plt.imshow(img_div8, cmap='gray')
 plt.figure()
 plt.imshow(img, cmap='gray')
+
+Ix, Iy = flitrageCanny(img_div8, sigma_G=1)
+regions, D = extraire_zones_codebarres(Ix, Iy, sigma_T=2, seuil_D=0.75, aire_min=15)
+
