@@ -106,7 +106,12 @@ def extraire_zones_codebarres(Ix, Iy, sigma_T, seuil_D=0.75):
   image_binaire = D > seuil_D
   
   img_etude = measure.label(image_binaire)
-        
+  
+  n = max(img_etude)
+
+  for i in range(n):
+      
+      
   
 
 
