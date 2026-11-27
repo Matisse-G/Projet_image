@@ -1,6 +1,7 @@
 import numpy as np
 import matplotlib.pyplot as plt
 import skimage.color, skimage.measure
+from scipy.ndimage import map_coordinates
 
 dossier = 'images/'
 img = plt.imread(dossier + 'laitcodejpg.jpg')[:, :, :3]
@@ -45,15 +46,15 @@ for i in range(0, 256):
     if crit[i] > crit_max:
         crit_max = crit[i]
         seuil = i
-        
+
 bina = (sig > seuil / 255).astype(int) # sig reste intacte
 
-# On garde du premier au dernier 0 (le code-barres sans les bords blancs) (etape 6)
+# premier et dernier 0 = limites du code-barres dans la signature (etape 6)
 indices = np.where(bina == 0)[0]
 i1, i2 = indices[0], indices[-1]
 sig_utile = bina[i1:i2 + 1]
-        
-# Coordonnees des extremites utiles du rayon sur l'image (etape 7)
+
+# coordonnees des extremites utiles du rayon sur l'image (etape 7)
 L = len(sig)
 x1, y1 = pts[0]
 x2, y2 = pts[1]
@@ -68,38 +69,40 @@ dist = np.sqrt((xb - xa)**2 + (yb - ya)**2)
 u = max(1, round(dist / 95)) # minimum 1
 
 # 2e signature avec L' = 95*u points entre les bords utiles (etape 9)
-from scipy.ndimage import map_coordinates
-
 L_prim = 95 * u
 xs = np.linspace(xa, xb, L_prim) # L' points reguliers en x
 ys = np.linspace(ya, yb, L_prim)
 sig2 = map_coordinates(gray, [ys, xs], order=1) # lit l'image grise aux L' points du rayon, interpole entre les 4 pixels voisins si on tombe entre
 bina2 = (sig2 > seuil / 255).astype(int)
 
-# Decoupage (etape 10)
+# decoupage en gardes et chiffres (etape 10)
 garde_g = bina2[0 : 3*u]
 chiffres_g = [bina2[3*u + i*7*u : 3*u + (i+1)*7*u] for i in range(6)]
 garde_c = bina2[45*u : 50*u]
 chiffres_d = [bina2[50*u + i*7*u : 50*u + (i+1)*7*u] for i in range(6)]
 garde_d = bina2[92*u : 95*u]
 
-# Premiere signature (etape 2)
+# --- affichage + sauvegarde ---
+
+# signature brute (etape 2)
 plt.figure()
 plt.plot(sig)
 plt.title('signature brute')
 plt.xlabel('echantillon')
 plt.ylabel('intensite')
+plt.savefig('fig_signature_brute.png', dpi=150, bbox_inches='tight')
 
-
-# Histogramme de la signature, 2 pics = barres + fondplt.figure() (etape 3a)
+# histogramme de la signature avec seuil d'otsu (etape 3a)
 plt.figure()
 plt.bar(bords[:-1], h, width=bords[1] - bords[0])
-#plt.axvline(seuil, color='r', linestyle='--', label='seuil = ' + str(seuil))
+plt.axvline(seuil, color='r', linestyle='--', label='seuil = ' + str(seuil))
 plt.title('histogramme de la signature')
 plt.xlabel('niveau de gris (0-255)')
 plt.ylabel('nombre de points')
+plt.legend()
+plt.savefig('fig_histogramme.png', dpi=150, bbox_inches='tight')
 
-# Critere d'otsu, le max donne le seuil optimal (etape 3b)
+# critere d'otsu, le max donne le seuil optimal (etape 3b)
 plt.figure()
 plt.plot(crit)
 plt.axvline(seuil, color='r', linestyle='--', label='seuil = ' + str(seuil))
@@ -107,30 +110,38 @@ plt.title('critere d\'Otsu')
 plt.xlabel('niveau k')
 plt.ylabel('crit(k)')
 plt.legend()
+plt.savefig('fig_critere_otsu.png', dpi=150, bbox_inches='tight')
 
-# Binarisation avec le seuil d'otsu (etape 4)
+# binarisation avec le seuil d'otsu (etape 4)
 plt.figure()
 plt.plot(bina)
 plt.title('signature binarisee')
 plt.xlabel('echantillon')
 plt.ylabel('0 = noir, 1 = blanc')
+plt.savefig('fig_signature_binarisee.png', dpi=150, bbox_inches='tight')
 
+# signature utile binarisee (etape 5-6)
 plt.figure()
 plt.plot(sig_utile)
-plt.title('signature utile binarisee (L = ' + str(len(sig_utile)) + ' points)')
+plt.title('1ere signature binarisee utile (L = ' + str(len(sig_utile)) + ' points)')
 plt.xlabel('echantillon')
 plt.ylabel('0 = noir, 1 = blanc')
+plt.savefig('fig_signature_utile.png', dpi=150, bbox_inches='tight')
 
+# 2e signature brute (etape 9)
 plt.figure()
 plt.plot(sig2)
 plt.title('2e signature brute (L\' = ' + str(L_prim) + ' points)')
 plt.xlabel('echantillon')
 plt.ylabel('niveau de gris')
+plt.savefig('fig_signature2_brute.png', dpi=150, bbox_inches='tight')
 
+# 2e signature binarisee (etape 9)
 plt.figure()
 plt.plot(bina2)
 plt.title('2e signature binarisee (L\' = ' + str(L_prim) + ' points)')
 plt.xlabel('echantillon')
 plt.ylabel('0 = noir, 1 = blanc')
+plt.savefig('fig_signature2_binarisee.png', dpi=150, bbox_inches='tight')
 
 plt.show()
