@@ -2,28 +2,27 @@ import numpy as np
 import matplotlib.pyplot as plt
 import skimage.color, skimage.measure
 
+dossier = 'images/'
+img = plt.imread(dossier + 'laitcodejpg.jpg')[:, :, :3]
+gray = skimage.color.rgb2gray(img)
+
 def w(k, h):
     x = 0
     y = 0
-    for i in range (0, k):
-        x+=h[i]
-    for j in range (0, 256):
-        y+=h[j]
-    return x/y
+    for i in range(0, k + 1): # k inclus
+        x += h[i]
+    for j in range(0, 256):
+        y += h[j]
+    return x / y
 
 def nu(k, h):
     x = 0
     y = 0
-    for i in range (0, k):
-        x+=i*h[i]
-    for j in range (0, 256):
-        y+=h[j]
-    return x/y
-
-dossier = '/home/matisse/Projet_image/images/'
-
-img = plt.imread(dossier + 'code1.webp')[:, :, :3]
-gray = skimage.color.rgb2gray(img)
+    for i in range(0, k + 1): # k inclus
+        x += i * h[i]
+    for j in range(0, 256):
+        y += h[j]
+    return x / y
 
 fig, ax = plt.subplots()
 ax.imshow(img)
@@ -31,75 +30,89 @@ ax.axis('off')
 pts = plt.ginput(n=2)
 plt.close(fig)
 
+sig = skimage.measure.profile_line(gray, (pts[0][1], pts[0][0]), (pts[1][1], pts[1][0]), linewidth=5)
 
-signature = skimage.measure.profile_line(gray, (pts[0][1], pts[0][0]), (pts[1][1], pts[1][0]), linewidth=5)
-
-plt.figure()
-plt.plot(signature)
-plt.title('Signature')
-
-h, bords = np.histogram(signature, bins=256, range=(0, 1))
-
-bords = bords*255
-
-plt.figure(2)
-plt.bar(bords[:-1], h, width=bords[2]-bords[0])
+h, bords = np.histogram(sig, bins=256, range=(0, 1))
+bords = bords * 255
 
 crit = []
-max = 0
+crit_max = 0 # pas "max" pour ne pas ecraser la fonction python
 seuil = 0
 
-for i in range(0,256):
-    index = w(i,h)*((nu(255,h)-nu(i,h))**2) + (1 - w(i,h))*(nu(i,h)**2)
+for i in range(0, 256):
+    index = w(i, h) * ((nu(255, h) - nu(i, h))**2) + (1 - w(i, h)) * (nu(i, h)**2)
     crit.append(index)
-    if crit[i] > max:
-        max = crit[i]
+    if crit[i] > crit_max:
+        crit_max = crit[i]
         seuil = i
-
-
-for i in range(0,len(signature)):
-    if signature[i] > seuil/255:
-        signature[i] = 1
-    else:
-        signature[i] = 0
         
+bina = (sig > seuil / 255).astype(int) # sig reste intacte
+
+# On garde du premier au dernier 0 (le code-barres sans les bords blancs) (etape 6)
+indices = np.where(bina == 0)[0]
+i1, i2 = indices[0], indices[-1]
+sig_utile = bina[i1:i2 + 1]
+        
+# Coordonnees des extremites utiles du rayon sur l'image (etape 7)
+L = len(sig)
+x1, y1 = pts[0]
+x2, y2 = pts[1]
+
+xa = x1 + (x2 - x1) * i1 / (L - 1)
+ya = y1 + (y2 - y1) * i1 / (L - 1)
+xb = x1 + (x2 - x1) * i2 / (L - 1)
+yb = y1 + (y2 - y1) * i2 / (L - 1)
+
+# 1 unite = barre la plus fine (95 unites dans un EAN-13) (etape 8)
+dist = np.sqrt((xb - xa)**2 + (yb - ya)**2)
+u = max(1, round(dist / 95)) # minimum 1
+
+# 2e signature avec L' = 95*u points entre les bords utiles (etape 9)
+from scipy.ndimage import map_coordinates
+
+L_prim = 95 * u
+xs = np.linspace(xa, xb, L_prim) # L' points reguliers en x
+ys = np.linspace(ya, yb, L_prim)
+sig2 = map_coordinates(gray, [ys, xs], order=1) # lit l'image grise aux coordonnees du rayon
+
+# Premiere signature (etape 2)
 plt.figure()
-plt.plot(signature)
-plt.title('Signature')
+plt.plot(sig)
+plt.title('signature brute')
+plt.xlabel('echantillon')
+plt.ylabel('intensite')
 
-indices = np.where(signature == 0)[0]
-signature = signature[indices[0]:indices[-1] + 1]
 
+# Histogramme de la signature, 2 pics = barres + fondplt.figure() (etape 3a)
+plt.figure()
+plt.bar(bords[:-1], h, width=bords[1] - bords[0])
+plt.axvline(seuil, color='r', linestyle='--', label='seuil = ' + str(seuil))
+plt.title('histogramme de la signature')
+plt.xlabel('niveau de gris (0-255)')
+plt.ylabel('nombre de points')
+plt.legend()
+
+
+# Critere d'otsu, le max donne le seuil optimal (etape 3b)
+plt.figure()
+plt.plot(crit)
+plt.axvline(seuil, color='r', linestyle='--', label='seuil = ' + str(seuil))
+plt.title('critere d\'Otsu')
+plt.xlabel('niveau k')
+plt.ylabel('crit(k)')
+plt.legend()
+
+# Binarisation avec le seuil d'otsu (etape 4)
+plt.figure()
+plt.plot(bina)
+plt.title('signature binarisee')
+plt.xlabel('echantillon')
+plt.ylabel('0 = noir, 1 = blanc')
 
 plt.figure()
-plt.plot(signature)
-plt.title('Signature')
+plt.plot(sig_utile)
+plt.title('signature utile (i1 a i2)')
+plt.xlabel('echantillon')
+plt.ylabel('0 = noir, 1 = blanc')
 
-
-# longueur = signature
-
-# print("la longueur de ce rayon utile est:",longueur)
-
-# L = max(95, longueur)
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
+plt.show()
