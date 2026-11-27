@@ -73,7 +73,15 @@ from scipy.ndimage import map_coordinates
 L_prim = 95 * u
 xs = np.linspace(xa, xb, L_prim) # L' points reguliers en x
 ys = np.linspace(ya, yb, L_prim)
-sig2 = map_coordinates(gray, [ys, xs], order=1) # lit l'image grise aux coordonnees du rayon
+sig2 = map_coordinates(gray, [ys, xs], order=1) # lit l'image grise aux L' points du rayon, interpole entre les 4 pixels voisins si on tombe entre
+bina2 = (sig2 > seuil / 255).astype(int)
+
+# Decoupage (etape 10)
+garde_g = bina2[0 : 3*u]
+chiffres_g = [bina2[3*u + i*7*u : 3*u + (i+1)*7*u] for i in range(6)]
+garde_c = bina2[45*u : 50*u]
+chiffres_d = [bina2[50*u + i*7*u : 50*u + (i+1)*7*u] for i in range(6)]
+garde_d = bina2[92*u : 95*u]
 
 # Premiere signature (etape 2)
 plt.figure()
@@ -86,12 +94,10 @@ plt.ylabel('intensite')
 # Histogramme de la signature, 2 pics = barres + fondplt.figure() (etape 3a)
 plt.figure()
 plt.bar(bords[:-1], h, width=bords[1] - bords[0])
-plt.axvline(seuil, color='r', linestyle='--', label='seuil = ' + str(seuil))
+#plt.axvline(seuil, color='r', linestyle='--', label='seuil = ' + str(seuil))
 plt.title('histogramme de la signature')
 plt.xlabel('niveau de gris (0-255)')
 plt.ylabel('nombre de points')
-plt.legend()
-
 
 # Critere d'otsu, le max donne le seuil optimal (etape 3b)
 plt.figure()
@@ -111,7 +117,19 @@ plt.ylabel('0 = noir, 1 = blanc')
 
 plt.figure()
 plt.plot(sig_utile)
-plt.title('signature utile (i1 a i2)')
+plt.title('signature utile binarisee (L = ' + str(len(sig_utile)) + ' points)')
+plt.xlabel('echantillon')
+plt.ylabel('0 = noir, 1 = blanc')
+
+plt.figure()
+plt.plot(sig2)
+plt.title('2e signature brute (L\' = ' + str(L_prim) + ' points)')
+plt.xlabel('echantillon')
+plt.ylabel('niveau de gris')
+
+plt.figure()
+plt.plot(bina2)
+plt.title('2e signature binarisee (L\' = ' + str(L_prim) + ' points)')
 plt.xlabel('echantillon')
 plt.ylabel('0 = noir, 1 = blanc')
 
